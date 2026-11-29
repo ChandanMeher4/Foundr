@@ -4,6 +4,8 @@ import User from "@/models/User";
 import { signSessionToken, setSessionCookie, type UserRole } from "@/lib/auth";
 import { getClientIp, rateLimit, rateLimitResponse } from "@/lib/rate-limit";
 import { verifyAndConsumeOtp } from "@/lib/otp";
+import { parseJsonBody } from "@/lib/validation";
+import { OtpVerifyBodySchema } from "@/lib/api-schemas";
 
 export async function POST(req: Request) {
   if (process.env.OTP_LOGIN_ENABLED !== "true") {
@@ -25,17 +27,10 @@ export async function POST(req: Request) {
       return rateLimitResponse(20, ipLimit);
     }
 
-    const body = await req.json();
-    const email =
-      typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
-    const otp = typeof body.otp === "string" ? body.otp.trim() : "";
+    const parsedBody = await parseJsonBody(req, OtpVerifyBodySchema);
+    if (!parsedBody.ok) return parsedBody.response;
 
-    if (!email || !otp) {
-      return NextResponse.json(
-        { error: "Email and OTP are required." },
-        { status: 400 },
-      );
-    }
+    const { email, otp } = parsedBody.data;
 
     const result = await verifyAndConsumeOtp(email, otp);
 

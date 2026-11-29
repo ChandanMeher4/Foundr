@@ -1,4 +1,9 @@
 import mongoose, { Schema, model, models } from "mongoose";
+import {
+  CONSTRUCTION_STAGES,
+  PROJECT_CATEGORIES,
+  PROJECT_STATUSES,
+} from "../lib/domain-constants";
 
 const ProjectSchema = new Schema(
   {
@@ -15,13 +20,13 @@ const ProjectSchema = new Schema(
 
     category: {
       type: String,
-      enum: ["Residential", "Commercial", "Plot"],
+      enum: PROJECT_CATEGORIES,
       required: true,
     },
 
     constructionStage: {
       type: String,
-      enum: ["Planning", "Foundation", "Structural", "Finishing"],
+      enum: CONSTRUCTION_STAGES,
       default: "Planning",
     },
     totalValuation: { type: Number, required: true },
@@ -58,7 +63,7 @@ const ProjectSchema = new Schema(
     approvedAt: { type: Date },
     status: {
       type: String,
-      enum: ["Pending Review", "Live", "Funded", "Rejected", "Expired"],
+      enum: PROJECT_STATUSES,
       default: "Pending Review",
     },
   },

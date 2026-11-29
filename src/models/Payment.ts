@@ -1,16 +1,10 @@
 import { Schema, model, models } from "mongoose";
+import {
+  PAYMENT_STATUSES,
+  type PaymentStatus,
+} from "../lib/domain-constants";
 
-export const PAYMENT_STATUSES = [
-  "created",
-  "authorized",
-  "captured",
-  "failed",
-  "expired",
-  "refund_pending",
-  "refunded",
-] as const;
-
-export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
+export { PAYMENT_STATUSES, type PaymentStatus };
 
 const PaymentSchema = new Schema(
   {

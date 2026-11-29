@@ -117,6 +117,7 @@ sequenceDiagram
 | **Authoritative AI, Single-Flight & Global Limiter** | Server loads DB fields (`404` non-owner pending), `<project_data>` delimiters, `groq:global` (`30/60s`), `ai:lock` `SET NX EX 30` | Forged request title/valuation ignored; `6` concurrent identical misses coalesce within documented bound (`<= 2` calls, `4+` poll HITs); `31st` miss returns `429` + `Retry-After` | [tests/phase3a.test.ts](tests/phase3a.test.ts) |
 | **Deduplicated 7-Day Trending Leaderboard** | Post-mount view beacon (`+1`), AI (`+2`), star add (`+3`) deduped via `SET NX EX 86400`, real invest/capture (`+5`), lazy `ZUNIONSTORE WEIGHTS 7..1` | Duplicate same-day events, star removals & idempotent replays add `0`; `>7d` buckets and non-`Live` listings excluded; daily keys keep `<=8d` TTL | [tests/phase3a.test.ts](tests/phase3a.test.ts) |
 | **Production Worker Dependency Hygiene** | Runtime `tsx` + static AST import scan before deploy (`npm ci --omit=dev`) | Fails build if `worker/` or transitive `src/` imports depend on any `devDependencies` package | [tools/check-worker-deps.mjs](tools/check-worker-deps.mjs) |
+| **Strict Zod Validation & OpenAPI `3.1` Parity** | Single domain `zod` v4 schemas -> uniform `400` (`{ error, details }`), shared `domain-constants.ts`, `z.toJSONSchema()` spec (`/api/openapi.json`), Scalar `/api/docs` | Route-parity check enforces 100% coverage across all `src/app/api/**/route.ts` handlers; `@readme/openapi-parser` validates OAS `3.1.0`; auth-first `401` before `400` & raw webhook HMAC before `JSON.parse` verified | [tests/validation-openapi.test.ts](tests/validation-openapi.test.ts) |
 
 ---
 
@@ -182,6 +183,8 @@ Foundr deploys cleanly without Docker across four managed services (see [.github
 3. **Redis Cloud (Free Tier TCP):** Configured with `maxmemory-policy noeviction`; Next.js uses one shared singleton connection per instance and `/worker` uses 6 connections total (adding `+1` `payments` worker connection).
 4. **MongoDB Atlas:** Hosts `projects` (`2dsphere` & reservation expiry indexes), `users`, `auditlogs`, `platform_stats`, `payments`, `webhook_events`, and `dead_letters`.
 
+> **API Reference:** Interactive OpenAPI `3.1` documentation is served at `/api/docs` (`http://localhost:3000/api/docs` locally; live at [foundr-gamma.vercel.app/api/docs](https://foundr-gamma.vercel.app/api/docs) once deployed) from `GET /api/openapi.json`.
+
 > **Deploy Coordination Note:** Both Vercel and Render `/worker` must redeploy together for Phase 4 so `payments` queue handlers, `payments-reaper`, `Project.reservations[]`, and late-payment refund/release checks stay synchronized. `PAYMENTS_ENABLED` defaults unset/`false` until test keys are configured.
 
 ---
@@ -210,7 +213,7 @@ Use either dedicated dummy demo account below to evaluate [foundr-gamma.vercel.a
 ## Roadmap
 
 - [x] **Razorpay Test-Mode Checkout:** Atomic capacity reservation at checkout (`$ifNull` legacy safe) + delayed BullMQ release, raw HMAC webhook outbox + 5m reaper, and MongoDB Dead-Letter Queue (`ADR-0024`–`0026`)
-- [ ] **Validation & Contracts:** Request/response Zod schemas and OpenAPI specs (`/api/docs`)
+- [x] **Validation & Contracts:** Request/response Zod schemas and OpenAPI `3.1` specs (`/api/docs`, `/api/openapi.json`) (`ADR-0028`–`0029`)
 - [ ] **Observability:** Structured `pino` logging (`requestId` correlated into BullMQ jobs), Sentry error tracking, `/api/health`, Admin-gated `/api/metrics`, and targeted Playwright E2E coverage
 - [ ] **Receipts (Deferred):** Investment PDF receipts generated inside the existing `confirm-investor` BullMQ job and persisted in MongoDB
 

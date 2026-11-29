@@ -14,13 +14,13 @@ vi.mock("next/headers", () => ({
       const token = cookieAls.getStore()?.token;
       return name === "foundr_token" && token ? { value: token } : undefined;
     },
-    set: () => {},
-    delete: () => {},
+    set: () => { },
+    delete: () => { },
   }),
 }));
 
 vi.mock("next/cache", () => ({
-  revalidatePath: () => {},
+  revalidatePath: () => { },
 }));
 
 vi.mock("../src/lib/email", () => ({
@@ -404,11 +404,11 @@ describe("Phase 4: Razorpay Test Mode Payments, Capacity Reservations & Mongo DL
     }
 
     await clearTestRedisKeys();
-    await getPaymentsQueue().close().catch(() => {});
-    await getInvestmentFlowProducer().close().catch(() => {});
-    await getInvestmentQueue().close().catch(() => {});
-    await getLifecycleQueue().close().catch(() => {});
-    await getScheduledQueue().close().catch(() => {});
+    await getPaymentsQueue().close().catch(() => { });
+    await getInvestmentFlowProducer().close().catch(() => { });
+    await getInvestmentQueue().close().catch(() => { });
+    await getLifecycleQueue().close().catch(() => { });
+    await getScheduledQueue().close().catch(() => { });
     if (process.env.REDIS_URL) {
       await getRedisConnection().quit();
     }
@@ -1862,7 +1862,7 @@ describe("Phase 4: Razorpay Test Mode Payments, Capacity Reservations & Mongo DL
   describe("Part 5: Capture Safety & Integrity Verification", () => {
     it("passes auto-capture on order creation, waits on authorized-only verify until captured, rejects order.paid without capture, enforces integrity checks, and handles releaseReservation capture rules", async () => {
       // Case A: Order creation passes automatic capture settings + authorized-only /verify waits
-      const projAId = await createTestProject();
+      const projAId = (await createTestProject())._id.toString();
       const resA = await runWithToken(investorToken, () =>
         checkoutPost(
           new Request(`http://localhost/api/projects/${projAId}/checkout`, {
@@ -1989,7 +1989,7 @@ describe("Phase 4: Razorpay Test Mode Payments, Capacity Reservations & Mongo DL
       expect(payAfterCap?.status).toBe("captured");
 
       // Case B: order.paid webhook without a captured payment on the order does NOT commit
-      const projBId = await createTestProject();
+      const projBId = (await createTestProject())._id.toString();
       const resB = await runWithToken(investorToken, () =>
         checkoutPost(
           new Request(`http://localhost/api/projects/${projBId}/checkout`, {
@@ -2064,7 +2064,7 @@ describe("Phase 4: Razorpay Test Mode Payments, Capacity Reservations & Mongo DL
 
       // Case C: Integrity mismatches (amount mismatch captured, amount mismatch authorized, currency mismatch, order_id mismatch)
       // C1: Amount mismatch on captured payment -> no commit, AuditLog, Payment failed, single idempotent refund
-      const projAmtId = await createTestProject();
+      const projAmtId = (await createTestProject())._id.toString();
       const resAmt = await runWithToken(investorToken, () =>
         checkoutPost(
           new Request(`http://localhost/api/projects/${projAmtId}/checkout`, {
@@ -2119,7 +2119,7 @@ describe("Phase 4: Razorpay Test Mode Payments, Capacity Reservations & Mongo DL
       if (amtAudit?._id) createdExtraAuditIds.push(amtAudit._id.toString());
 
       // C2: Amount mismatch while only authorized -> fails integrity with 0 refunds
-      const projAmtAuthId = await createTestProject();
+      const projAmtAuthId = (await createTestProject())._id.toString();
       const resAmtAuth = await runWithToken(investorToken, () =>
         checkoutPost(
           new Request(`http://localhost/api/projects/${projAmtAuthId}/checkout`, {
@@ -2162,7 +2162,7 @@ describe("Phase 4: Razorpay Test Mode Payments, Capacity Reservations & Mongo DL
       if (amtAuthAudit?._id) createdExtraAuditIds.push(amtAuthAudit._id.toString());
 
       // C3: Currency mismatch ("USD") on captured payment -> no commit, AuditLog, Payment failed, refund once
-      const projCurId = await createTestProject();
+      const projCurId = (await createTestProject())._id.toString();
       const resCur = await runWithToken(investorToken, () =>
         checkoutPost(
           new Request(`http://localhost/api/projects/${projCurId}/checkout`, {
@@ -2209,7 +2209,7 @@ describe("Phase 4: Razorpay Test Mode Payments, Capacity Reservations & Mongo DL
       if (curAudit?._id) createdExtraAuditIds.push(curAudit._id.toString());
 
       // C4: order_id mismatch on captured payment -> no commit, AuditLog, Payment failed, refund once
-      const projOrdId = await createTestProject();
+      const projOrdId = (await createTestProject())._id.toString();
       const resOrd = await runWithToken(investorToken, () =>
         checkoutPost(
           new Request(`http://localhost/api/projects/${projOrdId}/checkout`, {
@@ -2256,7 +2256,7 @@ describe("Phase 4: Razorpay Test Mode Payments, Capacity Reservations & Mongo DL
       if (ordAudit?._id) createdExtraAuditIds.push(ordAudit._id.toString());
 
       // Case D: releaseReservation on paid order finalizes; on authorized-only order keeps capacity before expiry and releases cleanly after expiry
-      const projRelId = await createTestProject();
+      const projRelId = (await createTestProject())._id.toString();
       const resRelPaid = await runWithToken(investorToken, () =>
         checkoutPost(
           new Request(`http://localhost/api/projects/${projRelId}/checkout`, {

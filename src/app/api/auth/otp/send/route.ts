@@ -5,6 +5,8 @@ import User from "@/models/User";
 import { sendAppEmail } from "@/lib/email";
 import { getClientIp, rateLimit, rateLimitResponse } from "@/lib/rate-limit";
 import { computeOtpHmac, storeHashedOtp } from "@/lib/otp";
+import { parseJsonBody } from "@/lib/validation";
+import { OtpSendBodySchema } from "@/lib/api-schemas";
 
 const GENERIC_OTP_RESPONSE = {
   message: "If an account exists for that email, a login code has been sent.",
@@ -29,13 +31,10 @@ export async function POST(req: Request) {
       return rateLimitResponse(10, ipLimit);
     }
 
-    const body = await req.json();
-    const email =
-      typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+    const parsedBody = await parseJsonBody(req, OtpSendBodySchema);
+    if (!parsedBody.ok) return parsedBody.response;
 
-    if (!email) {
-      return NextResponse.json({ error: "Email is required" }, { status: 400 });
-    }
+    const { email } = parsedBody.data;
 
     const emailLimit = await rateLimit({
       key: `otp-send:email:${email}`,

@@ -15,6 +15,12 @@ import { cancelLifecycleJobs, enqueueInvestmentFlow } from "@/lib/queue";
 import { getClientIp, rateLimit, rateLimitResponse } from "@/lib/rate-limit";
 import { isPaymentsEnabled } from "@/lib/razorpay";
 import { recordTrendingEvent } from "@/lib/trending";
+import { parseHeaders, parseJsonBody, parseParams } from "@/lib/validation";
+import {
+  IdParamSchema,
+  InvestBodySchema,
+  OptionalIdempotencyHeaderSchema,
+} from "@/lib/api-schemas";
 
 const IDEMPOTENCY_PROCESSING_TTL = 30;
 const IDEMPOTENCY_DONE_TTL = 86400;
@@ -43,14 +49,14 @@ export async function POST(
     if (auth.response) return auth.response;
 
     const investorId = auth.session.id;
-    const { id: projectId } = await params;
+    const { id: rawProjectId } = await params;
 
     if (isPaymentsEnabled()) {
       return NextResponse.json(
         {
           error:
             "Direct investment commitments are disabled while test payments are active. Use checkout instead.",
-          checkoutEndpoint: `/api/projects/${projectId}/checkout`,
+          checkoutEndpoint: `/api/projects/${rawProjectId}/checkout`,
         },
         { status: 409 },
       );
@@ -65,23 +71,22 @@ export async function POST(
       return rateLimitResponse(10, investLimit);
     }
 
-    if (!mongoose.Types.ObjectId.isValid(projectId)) {
-      return NextResponse.json(
-        { error: "Invalid project ID." },
-        { status: 400 },
-      );
-    }
+    const parsedParams = await parseParams({ id: rawProjectId }, IdParamSchema);
+    if (!parsedParams.ok) return parsedParams.response;
+    const { id: projectId } = parsedParams.data;
 
-    const body = await req.json();
-    const amount = Number(body.amount);
-    if (!Number.isSafeInteger(amount) || amount <= 0) {
-      return NextResponse.json(
-        { error: "Commitment amount must be a positive whole-rupee integer." },
-        { status: 400 },
-      );
-    }
+    const parsedHeaders = parseHeaders(
+      req.headers,
+      OptionalIdempotencyHeaderSchema,
+      ["idempotency-key"],
+    );
+    if (!parsedHeaders.ok) return parsedHeaders.response;
 
-    const rawIdemKey = req.headers.get("idempotency-key")?.trim();
+    const parsedBody = await parseJsonBody(req, InvestBodySchema);
+    if (!parsedBody.ok) return parsedBody.response;
+
+    const { amount } = parsedBody.data;
+    const rawIdemKey = parsedHeaders.data["idempotency-key"];
     const redis = process.env.REDIS_URL ? getRedisConnection() : null;
 
     if (rawIdemKey && redis) {

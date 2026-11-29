@@ -38,7 +38,9 @@ export default function LoginPage() {
           const retryAfter = res.headers.get("Retry-After") || data.retryAfterSeconds || "60";
           setError(`Too many attempts. Try again in ${retryAfter} seconds.`);
         } else {
-          setError(data.error || "Login failed");
+          const detailMsg = data.details?.[0]?.message;
+          const baseErr = data.error || "Login failed";
+          setError(detailMsg && !String(baseErr).includes(detailMsg) ? `${baseErr} (${detailMsg})` : baseErr);
         }
       }
     } catch {

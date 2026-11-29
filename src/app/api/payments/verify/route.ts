@@ -9,6 +9,8 @@ import {
   getRazorpayClient,
   verifyRazorpayCheckoutSignature,
 } from "@/lib/razorpay";
+import { parseJsonBody } from "@/lib/validation";
+import { VerifyPaymentBodySchema } from "@/lib/api-schemas";
 
 export async function POST(req: Request) {
   try {
@@ -24,25 +26,10 @@ export async function POST(req: Request) {
       throw err;
     }
 
-    const body = (await req.json().catch(() => ({}))) as {
-      orderId?: unknown;
-      paymentId?: unknown;
-      signature?: unknown;
-    };
+    const parsedBody = await parseJsonBody(req, VerifyPaymentBodySchema);
+    if (!parsedBody.ok) return parsedBody.response;
 
-    const orderId =
-      typeof body.orderId === "string" ? body.orderId.trim() : "";
-    const paymentId =
-      typeof body.paymentId === "string" ? body.paymentId.trim() : "";
-    const signature =
-      typeof body.signature === "string" ? body.signature.trim() : "";
-
-    if (!orderId || !paymentId || !signature) {
-      return NextResponse.json(
-        { error: "orderId, paymentId, and signature are required." },
-        { status: 400 },
-      );
-    }
+    const { orderId, paymentId, signature } = parsedBody.data;
 
     if (
       !verifyRazorpayCheckoutSignature({

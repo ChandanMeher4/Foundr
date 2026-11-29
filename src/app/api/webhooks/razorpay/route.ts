@@ -8,6 +8,15 @@ import {
   assertWebhookTestConfig,
   verifyRazorpayWebhookSignature,
 } from "@/lib/razorpay";
+import {
+  formatZodIssues,
+  parseHeaders,
+  validationErrorResponse,
+} from "@/lib/validation";
+import {
+  RazorpayWebhookHeadersSchema,
+  RazorpayWebhookPayloadSchema,
+} from "@/lib/api-schemas";
 
 export async function POST(req: Request) {
   try {
@@ -38,38 +47,35 @@ export async function POST(req: Request) {
       !signature ||
       !verifyRazorpayWebhookSignature(rawBody, signature, webhookSecret)
     ) {
-      return NextResponse.json(
-        { error: "Invalid or missing Razorpay webhook signature." },
-        { status: 400 },
-      );
+      return validationErrorResponse("Invalid or missing Razorpay webhook signature.");
     }
 
-    const eventId = req.headers.get("x-razorpay-event-id")?.trim();
-    if (!eventId) {
-      return NextResponse.json(
-        { error: "Missing x-razorpay-event-id header." },
-        { status: 400 },
-      );
-    }
+    const parsedHeaders = parseHeaders(
+      req.headers,
+      RazorpayWebhookHeadersSchema,
+      ["x-razorpay-signature", "x-razorpay-event-id"],
+    );
+    if (!parsedHeaders.ok) return parsedHeaders.response;
+    const eventId = parsedHeaders.data["x-razorpay-event-id"];
 
-    let parsed: { event?: unknown; [key: string]: unknown };
+    let rawParsed: unknown;
     try {
-      parsed = JSON.parse(rawBody) as { event?: unknown; [key: string]: unknown };
+      rawParsed = JSON.parse(rawBody);
     } catch {
-      return NextResponse.json(
-        { error: "Invalid webhook JSON payload." },
-        { status: 400 },
+      return validationErrorResponse("Invalid JSON body");
+    }
+
+    const parsedPayload = RazorpayWebhookPayloadSchema.safeParse(rawParsed);
+    if (!parsedPayload.success) {
+      const details = formatZodIssues(parsedPayload.error);
+      return validationErrorResponse(
+        details[0]?.message || "Invalid webhook payload.",
+        details,
       );
     }
 
-    const eventName =
-      typeof parsed.event === "string" ? parsed.event.trim() : "";
-    if (!eventName) {
-      return NextResponse.json(
-        { error: "Webhook payload missing event name." },
-        { status: 400 },
-      );
-    }
+    const parsed = parsedPayload.data;
+    const eventName = parsed.event;
 
     await dbConnect();
 

@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
-import mongoose from "mongoose";
 import { revalidatePath } from "next/cache";
 import dbConnect from "@/lib/db";
 import Project from "@/models/Project";
 import { requireRole } from "@/lib/auth";
 import { invalidateMarketplaceCache } from "@/lib/cache";
 import { cancelLifecycleJobs } from "@/lib/queue";
+import { parseParams } from "@/lib/validation";
+import { IdParamSchema } from "@/lib/api-schemas";
 
 export async function DELETE(
   _request: Request,
@@ -15,10 +16,10 @@ export async function DELETE(
     const auth = await requireRole("Admin");
     if (auth.response) return auth.response;
 
-    const { id } = await params;
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-      return NextResponse.json({ error: "Invalid project ID" }, { status: 400 });
-    }
+    const parsedParams = await parseParams(params, IdParamSchema);
+    if (!parsedParams.ok) return parsedParams.response;
+
+    const { id } = parsedParams.data;
 
     await dbConnect();
 

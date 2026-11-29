@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
-import mongoose from "mongoose";
 import dbConnect from "@/lib/db";
 import User from "@/models/User";
 import { requireRole } from "@/lib/auth";
 import { getUserStarredIds } from "@/lib/stars";
 import { recordTrendingEvent } from "@/lib/trending";
+import { parseJsonBody } from "@/lib/validation";
+import { StarToggleBodySchema } from "@/lib/api-schemas";
+import type mongoose from "mongoose";
 
 export async function GET() {
   try {
@@ -29,13 +31,10 @@ export async function POST(req: Request) {
     const auth = await requireRole();
     if (auth.response) return auth.response;
 
-    const { projectId } = await req.json();
-    if (!projectId || !mongoose.Types.ObjectId.isValid(projectId)) {
-      return NextResponse.json(
-        { error: "Valid Project ID is required" },
-        { status: 400 },
-      );
-    }
+    const parsedBody = await parseJsonBody(req, StarToggleBodySchema);
+    if (!parsedBody.ok) return parsedBody.response;
+
+    const { projectId } = parsedBody.data;
 
     await dbConnect();
     const user = await User.findById(auth.session.id);

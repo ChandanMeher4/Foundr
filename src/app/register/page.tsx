@@ -68,7 +68,9 @@ export default function RegisterPage() {
           const retryAfter = res.headers.get("Retry-After") || data.retryAfterSeconds || "60";
           setError(`Too many attempts. Try again in ${retryAfter} seconds.`);
         } else {
-          setError(data.error || "Registration failed");
+          const detailMsg = data.details?.[0]?.message;
+          const baseErr = data.error || "Registration failed";
+          setError(detailMsg && !String(baseErr).includes(detailMsg) ? `${baseErr} (${detailMsg})` : baseErr);
         }
       }
     } catch {

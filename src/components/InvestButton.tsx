@@ -153,7 +153,9 @@ export default function InvestButton({
           res.headers.get("Retry-After") || data.retryAfterSeconds || "60";
         throw new Error(`Too many attempts. Try again in ${retryAfter} seconds.`);
       }
-      throw new Error(data.error || "Failed to process investment");
+      const detailMsg = data.details?.[0]?.message;
+      const baseErr = data.error || "Failed to process investment";
+      throw new Error(detailMsg && !String(baseErr).includes(detailMsg) ? `${baseErr} (${detailMsg})` : baseErr);
     }
     setSuccess(true);
     setTimeout(() => {

@@ -12,6 +12,8 @@ import {
 } from "@/lib/cache";
 import { scheduleReviewReminder } from "@/lib/queue";
 import { getTrendingProjectScores } from "@/lib/trending";
+import { parseJsonBody, parseQuery } from "@/lib/validation";
+import { CreateProjectBodySchema, GetProjectsQuerySchema } from "@/lib/api-schemas";
 
 interface MarketplaceProjectRecord {
   _id: { toString(): string } | string;
@@ -21,7 +23,10 @@ interface MarketplaceProjectRecord {
 
 export async function GET(req?: Request) {
   try {
-    const sort = req ? new URL(req.url).searchParams.get("sort") : null;
+    const parsedQuery = parseQuery(req?.url, GetProjectsQuerySchema);
+    if (!parsedQuery.ok) return parsedQuery.response;
+
+    const sort = parsedQuery.data.sort;
     const cacheDisabled = isCacheDisabled();
     let xCache: "HIT" | "MISS" | "BYPASS" = cacheDisabled ? "BYPASS" : "MISS";
 
@@ -98,50 +103,37 @@ export async function POST(req: Request) {
     const auth = await requireRole(["Developer", "Admin"]);
     if (auth.response) return auth.response;
 
-    const body = await req.json();
-    const totalValuation = Number(body.totalValuation);
-    const minInvestment = Number(body.minInvestment);
-    const coords = body.location?.coordinates;
-    const address = typeof body.location?.address === "string" ? body.location.address.trim() : "";
-    const imageUrls = Array.isArray(body.imageUrls)
-      ? body.imageUrls.filter((u: unknown) => typeof u === "string" && u.trim().length > 0)
-      : [];
+    const parsedBody = await parseJsonBody(req, CreateProjectBodySchema);
+    if (!parsedBody.ok) return parsedBody.response;
 
-    if (
-      !body.title ||
-      !body.description ||
-      !address ||
-      !Array.isArray(coords) ||
-      coords.length !== 2 ||
-      !Number.isFinite(totalValuation) ||
-      totalValuation <= 0 ||
-      !Number.isFinite(minInvestment) ||
-      minInvestment <= 0 ||
-      minInvestment > totalValuation ||
-      imageUrls.length === 0
-    ) {
-      return NextResponse.json(
-        { error: "Invalid project details. Check valuation, minimum investment, location, and images." },
-        { status: 400 },
-      );
-    }
+    const {
+      title,
+      description,
+      location,
+      category,
+      constructionStage,
+      totalValuation,
+      minInvestment,
+      expectedCompletion,
+      imageUrls,
+    } = parsedBody.data;
 
     await dbConnect();
 
     const newProject = await Project.create({
-      title: String(body.title).trim(),
-      description: String(body.description).trim(),
+      title,
+      description,
       developerName: auth.session.id,
       location: {
         type: "Point",
-        coordinates: [Number(coords[0]), Number(coords[1])],
-        address,
+        coordinates: location.coordinates,
+        address: location.address,
       },
-      category: body.category,
-      constructionStage: body.constructionStage,
+      category,
+      ...(constructionStage ? { constructionStage } : {}),
       totalValuation,
       minInvestment,
-      expectedCompletion: body.expectedCompletion,
+      expectedCompletion,
       imageUrls,
       status: "Pending Review",
     });

@@ -3,6 +3,8 @@ import dbConnect from "@/lib/db";
 import Payment from "@/models/Payment";
 import { requireRole } from "@/lib/auth";
 import { RazorpayConfigError, getRazorpayClient } from "@/lib/razorpay";
+import { parseParams } from "@/lib/validation";
+import { ReservationIdParamSchema } from "@/lib/api-schemas";
 
 export async function GET(
   _req: Request,
@@ -21,7 +23,9 @@ export async function GET(
       throw err;
     }
 
-    const { reservationId } = await params;
+    const parsedParams = await parseParams(params, ReservationIdParamSchema);
+    if (!parsedParams.ok) return parsedParams.response;
+    const { reservationId } = parsedParams.data;
     await dbConnect();
 
     const payment = await Payment.findOne({ reservationId })

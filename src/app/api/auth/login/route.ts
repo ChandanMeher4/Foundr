@@ -4,6 +4,8 @@ import dbConnect from "@/lib/db";
 import User from "@/models/User";
 import { signSessionToken, setSessionCookie, type UserRole } from "@/lib/auth";
 import { getClientIp, rateLimit, rateLimitResponse } from "@/lib/rate-limit";
+import { parseJsonBody } from "@/lib/validation";
+import { LoginBodySchema } from "@/lib/api-schemas";
 
 export async function POST(req: Request) {
   try {
@@ -17,16 +19,10 @@ export async function POST(req: Request) {
       return rateLimitResponse(20, ipLimit);
     }
 
-    const body = await req.json();
-    const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
-    const password = typeof body.password === "string" ? body.password : "";
+    const parsedBody = await parseJsonBody(req, LoginBodySchema);
+    if (!parsedBody.ok) return parsedBody.response;
 
-    if (!email || !password) {
-      return NextResponse.json(
-        { error: "Email and password are required" },
-        { status: 400 },
-      );
-    }
+    const { email, password } = parsedBody.data;
 
     const acctLimit = await rateLimit({
       key: `login:acct:${ip}:${email}`,

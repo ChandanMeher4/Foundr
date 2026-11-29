@@ -1,4 +1,5 @@
 import { Schema, model, models } from "mongoose";
+import { USER_ROLES } from "../lib/domain-constants";
 import { revokeAllUserSessions } from "../lib/revocation";
 
 const UserSchema = new Schema(
@@ -10,7 +11,7 @@ const UserSchema = new Schema(
     // Role-Based Access Control (RBAC)
     role: {
       type: String,
-      enum: ["Investor", "Developer", "Admin"],
+      enum: USER_ROLES,
       default: "Investor",
     },
 

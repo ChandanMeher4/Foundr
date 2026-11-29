@@ -86,7 +86,9 @@ export default function ListProjectPage() {
       });
       if (!response.ok) {
         const data = await response.json().catch(() => ({}));
-        throw new Error(data.error || "Failed to submit project");
+        const detailMsg = data.details?.[0]?.message;
+        const baseErr = data.error || "Failed to submit project";
+        throw new Error(detailMsg && !String(baseErr).includes(detailMsg) ? `${baseErr} (${detailMsg})` : baseErr);
       }
       router.push("/?success=true");
     } catch (err: unknown) {

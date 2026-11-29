@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
-import mongoose from "mongoose";
 import crypto from "node:crypto";
 import dbConnect from "@/lib/db";
 import Project from "@/models/Project";
 import { getSession } from "@/lib/auth";
+import { parseJsonBody } from "@/lib/validation";
+import { AiAnalyzeBodySchema } from "@/lib/api-schemas";
 import {
   AI_CACHE_TTL_SECONDS,
   getJson,
@@ -57,18 +58,10 @@ export async function POST(req: Request) {
   let acquiredLock = false;
 
   try {
-    const rawBody = (await req.json().catch(() => ({}))) as {
-      projectId?: unknown;
-    };
-    const projectId =
-      typeof rawBody.projectId === "string" ? rawBody.projectId.trim() : "";
+    const parsedBody = await parseJsonBody(req, AiAnalyzeBodySchema);
+    if (!parsedBody.ok) return parsedBody.response;
 
-    if (!projectId || !mongoose.Types.ObjectId.isValid(projectId)) {
-      return NextResponse.json(
-        { error: "Valid Project ID is required." },
-        { status: 400 },
-      );
-    }
+    const { projectId } = parsedBody.data;
 
     await dbConnect();
 

@@ -4,9 +4,8 @@ import User from "@/models/User";
 import bcrypt from "bcryptjs";
 import { signSessionToken, setSessionCookie } from "@/lib/auth";
 import { getClientIp, rateLimit, rateLimitResponse } from "@/lib/rate-limit";
-
-const PUBLIC_ROLES = ["Investor", "Developer"] as const;
-type PublicRole = (typeof PUBLIC_ROLES)[number];
+import { parseJsonBody } from "@/lib/validation";
+import { RegisterBodySchema } from "@/lib/api-schemas";
 
 export async function POST(req: Request) {
   try {
@@ -20,31 +19,12 @@ export async function POST(req: Request) {
       return rateLimitResponse(5, regLimit);
     }
 
+    const parsedBody = await parseJsonBody(req, RegisterBodySchema);
+    if (!parsedBody.ok) return parsedBody.response;
+
+    const { name, email, password, role, city, companyName } = parsedBody.data;
+
     await dbConnect();
-
-    const body = await req.json();
-    const name = typeof body.name === "string" ? body.name.trim() : "";
-    const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
-    const password = typeof body.password === "string" ? body.password : "";
-    const city = typeof body.city === "string" && body.city.trim() ? body.city.trim() : "Bengaluru";
-    const companyName = typeof body.companyName === "string" ? body.companyName.trim() : "";
-    const requestedRole = body.role ?? "Investor";
-
-    if (!name || !email || password.length < 8) {
-      return NextResponse.json(
-        { error: "Valid name, email, and password (min 8 chars) are required." },
-        { status: 400 },
-      );
-    }
-
-    if (!PUBLIC_ROLES.includes(requestedRole as PublicRole)) {
-      return NextResponse.json(
-        { error: "Invalid account type specified." },
-        { status: 400 },
-      );
-    }
-
-    const role = requestedRole as PublicRole;
 
     const existingUser = await User.findOne({ email });
     if (existingUser) {

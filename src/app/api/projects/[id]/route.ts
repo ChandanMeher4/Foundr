@@ -1,19 +1,12 @@
 import { NextResponse } from "next/server";
-import mongoose from "mongoose";
 import { revalidatePath } from "next/cache";
 import dbConnect from "@/lib/db";
 import Project from "@/models/Project";
 import { requireRole } from "@/lib/auth";
 import { invalidateMarketplaceCache } from "@/lib/cache";
 import { cancelLifecycleJobs, scheduleExpireListing } from "@/lib/queue";
-
-const ALLOWED_STATUSES = [
-  "Pending Review",
-  "Live",
-  "Funded",
-  "Rejected",
-  "Expired",
-] as const;
+import { parseJsonBody, parseParams } from "@/lib/validation";
+import { IdParamSchema, PatchProjectBodySchema } from "@/lib/api-schemas";
 
 export async function PATCH(
   request: Request,
@@ -23,36 +16,23 @@ export async function PATCH(
     const auth = await requireRole("Admin");
     if (auth.response) return auth.response;
 
-    const { id } = await params;
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-      return NextResponse.json({ error: "Invalid project ID" }, { status: 400 });
-    }
+    const parsedParams = await parseParams(params, IdParamSchema);
+    if (!parsedParams.ok) return parsedParams.response;
+    const { id } = parsedParams.data;
 
-    const body = await request.json();
+    const parsedBody = await parseJsonBody(request, PatchProjectBodySchema);
+    if (!parsedBody.ok) return parsedBody.response;
+    const { status, isVerified } = parsedBody.data;
+
     const update: Record<string, unknown> = {};
-
-    if (body.status !== undefined) {
-      if (!ALLOWED_STATUSES.includes(body.status)) {
-        return NextResponse.json({ error: "Invalid project status" }, { status: 400 });
-      }
-      update.status = body.status;
-      if (body.status === "Live") {
+    if (status !== undefined) {
+      update.status = status;
+      if (status === "Live") {
         update.approvedAt = new Date();
       }
     }
-
-    if (body.isVerified !== undefined) {
-      if (typeof body.isVerified !== "boolean") {
-        return NextResponse.json({ error: "isVerified must be a boolean" }, { status: 400 });
-      }
-      update.isVerified = body.isVerified;
-    }
-
-    if (Object.keys(update).length === 0) {
-      return NextResponse.json(
-        { error: "No valid fields provided for update" },
-        { status: 400 },
-      );
+    if (isVerified !== undefined) {
+      update.isVerified = isVerified;
     }
 
     await dbConnect();
@@ -67,7 +47,7 @@ export async function PATCH(
 
     await invalidateMarketplaceCache();
 
-    if (process.env.REDIS_URL && body.status !== undefined) {
+    if (process.env.REDIS_URL && status !== undefined) {
       try {
         if (updatedProject.status === "Live" && updatedProject.approvedAt) {
           await scheduleExpireListing({

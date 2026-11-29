@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
-import mongoose from "mongoose";
+import type mongoose from "mongoose";
 import dbConnect from "@/lib/db";
 import DeadLetter from "@/models/DeadLetter";
 import { requireRole } from "@/lib/auth";
+import { parseParams } from "@/lib/validation";
+import { IdParamSchema } from "@/lib/api-schemas";
 
 export async function POST(
   _req: Request,
@@ -12,13 +14,10 @@ export async function POST(
     const auth = await requireRole("Admin");
     if (auth.response) return auth.response;
 
-    const { id } = await params;
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-      return NextResponse.json(
-        { error: "Invalid dead-letter ID." },
-        { status: 400 },
-      );
-    }
+    const parsedParams = await parseParams(params, IdParamSchema);
+    if (!parsedParams.ok) return parsedParams.response;
+
+    const { id } = parsedParams.data;
 
     await dbConnect();
 

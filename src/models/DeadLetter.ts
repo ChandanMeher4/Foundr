@@ -1,13 +1,10 @@
 import { Schema, model, models } from "mongoose";
+import {
+  DEAD_LETTER_STATUSES,
+  type DeadLetterStatus,
+} from "../lib/domain-constants";
 
-export const DEAD_LETTER_STATUSES = [
-  "open",
-  "replaying",
-  "replayed",
-  "discarded",
-] as const;
-
-export type DeadLetterStatus = (typeof DEAD_LETTER_STATUSES)[number];
+export { DEAD_LETTER_STATUSES, type DeadLetterStatus };
 
 const DeadLetterSchema = new Schema(
   {

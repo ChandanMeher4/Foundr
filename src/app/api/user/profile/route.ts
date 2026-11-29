@@ -4,6 +4,8 @@ import Payment from "@/models/Payment";
 import User from "@/models/User";
 import "@/models/Project";
 import { requireRole } from "@/lib/auth";
+import { parseJsonBody } from "@/lib/validation";
+import { PatchProfileBodySchema } from "@/lib/api-schemas";
 
 export async function GET() {
   try {
@@ -38,12 +40,10 @@ export async function PATCH(req: Request) {
     const auth = await requireRole();
     if (auth.response) return auth.response;
 
-    const body = await req.json();
-    const city = typeof body.city === "string" ? body.city.trim() : "";
+    const parsedBody = await parseJsonBody(req, PatchProfileBodySchema);
+    if (!parsedBody.ok) return parsedBody.response;
 
-    if (!city) {
-      return NextResponse.json({ error: "City is required" }, { status: 400 });
-    }
+    const { city } = parsedBody.data;
 
     await dbConnect();
 

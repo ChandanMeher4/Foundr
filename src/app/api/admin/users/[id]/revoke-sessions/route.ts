@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
-import mongoose from "mongoose";
 import dbConnect from "@/lib/db";
 import User from "@/models/User";
 import { requireRole, revokeAllUserSessions } from "@/lib/auth";
+import { parseParams } from "@/lib/validation";
+import { IdParamSchema } from "@/lib/api-schemas";
 
 export async function POST(
   _req: Request,
@@ -12,10 +13,10 @@ export async function POST(
     const auth = await requireRole("Admin");
     if (auth.response) return auth.response;
 
-    const { id } = await params;
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-      return NextResponse.json({ error: "Invalid user ID" }, { status: 400 });
-    }
+    const parsedParams = await parseParams(params, IdParamSchema);
+    if (!parsedParams.ok) return parsedParams.response;
+
+    const { id } = parsedParams.data;
 
     await dbConnect();
     const user = await User.findById(id).select("_id email role").lean();

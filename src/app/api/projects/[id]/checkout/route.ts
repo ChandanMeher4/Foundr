@@ -17,6 +17,12 @@ import {
   removeProjectReservationAtomic,
   type ProjectReservationRecord,
 } from "@/lib/payments";
+import { parseHeaders, parseJsonBody, parseParams } from "@/lib/validation";
+import {
+  CheckoutBodySchema,
+  IdParamSchema,
+  RequiredIdempotencyHeaderSchema,
+} from "@/lib/api-schemas";
 
 interface DiagnosticProject {
   _id: mongoose.Types.ObjectId;
@@ -37,36 +43,6 @@ export async function POST(
     if (auth.response) return auth.response;
 
     const userId = auth.session.id;
-    const { id: projectId } = await params;
-
-    if (!mongoose.Types.ObjectId.isValid(projectId)) {
-      return NextResponse.json({ error: "Invalid project ID." }, { status: 400 });
-    }
-
-    const idempotencyKey = req.headers.get("idempotency-key")?.trim();
-    if (!idempotencyKey) {
-      return NextResponse.json(
-        { error: "Idempotency-Key header is required." },
-        { status: 400 },
-      );
-    }
-
-    const body = (await req.json().catch(() => ({}))) as { amount?: unknown };
-    const amount = Number(body.amount);
-    if (!Number.isSafeInteger(amount) || amount <= 0) {
-      return NextResponse.json(
-        { error: "Commitment amount must be a positive whole-rupee integer." },
-        { status: 400 },
-      );
-    }
-
-    const amountPaise = amount * 100;
-    if (!Number.isSafeInteger(amountPaise) || amountPaise < 100) {
-      return NextResponse.json(
-        { error: "Commitment amount is out of supported range." },
-        { status: 400 },
-      );
-    }
 
     const checkoutLimit = await rateLimit({
       key: `checkout:user:${userId}`,
@@ -75,6 +51,30 @@ export async function POST(
     });
     if (!checkoutLimit.allowed) {
       return rateLimitResponse(10, checkoutLimit);
+    }
+
+    const parsedParams = await parseParams(params, IdParamSchema);
+    if (!parsedParams.ok) return parsedParams.response;
+    const { id: projectId } = parsedParams.data;
+
+    const parsedHeaders = parseHeaders(
+      req.headers,
+      RequiredIdempotencyHeaderSchema,
+      ["idempotency-key"],
+    );
+    if (!parsedHeaders.ok) return parsedHeaders.response;
+    const idempotencyKey = parsedHeaders.data["idempotency-key"];
+
+    const parsedBody = await parseJsonBody(req, CheckoutBodySchema);
+    if (!parsedBody.ok) return parsedBody.response;
+    const { amount } = parsedBody.data;
+
+    const amountPaise = amount * 100;
+    if (!Number.isSafeInteger(amountPaise) || amountPaise < 100) {
+      return NextResponse.json(
+        { error: "Commitment amount is out of supported range." },
+        { status: 400 },
+      );
     }
 
     let razorpayBundle: ReturnType<typeof getRazorpayClient>;

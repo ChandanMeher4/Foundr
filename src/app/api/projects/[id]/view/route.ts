@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
-import mongoose from "mongoose";
 import dbConnect from "@/lib/db";
 import Project from "@/models/Project";
 import { getSession } from "@/lib/auth";
 import { getClientIp, rateLimit, rateLimitResponse } from "@/lib/rate-limit";
 import { recordTrendingEvent } from "@/lib/trending";
+import { parseParams } from "@/lib/validation";
+import { IdParamSchema } from "@/lib/api-schemas";
 
 export async function POST(
   req: Request,
@@ -21,13 +22,9 @@ export async function POST(
       return rateLimitResponse(60, viewLimit);
     }
 
-    const { id: projectId } = await params;
-    if (!mongoose.Types.ObjectId.isValid(projectId)) {
-      return NextResponse.json(
-        { error: "Invalid project ID." },
-        { status: 400 },
-      );
-    }
+    const parsedParams = await parseParams(params, IdParamSchema);
+    if (!parsedParams.ok) return parsedParams.response;
+    const { id: projectId } = parsedParams.data;
 
     await dbConnect();
     const project = await Project.findById(projectId)
