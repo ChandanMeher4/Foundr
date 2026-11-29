@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 
 export const SCALAR_CDN_VERSION = "1.85.0";
 export const SCALAR_CDN_URL = `https://cdn.jsdelivr.net/npm/@scalar/api-reference@${SCALAR_CDN_VERSION}/dist/browser/standalone.js`;
+export const SCALAR_CDN_SRI =
+  "sha384-AFQZ3EtrUL5WZ6bmH4IJDGTnipFpTk1ot4TwMFuHfnV6KGSF31Q2aXGNuyhu0nNZ";
 
 const DOCS_HTML = `<!doctype html>
 <html lang="en">
@@ -17,7 +19,7 @@ const DOCS_HTML = `<!doctype html>
       data-url="/api/openapi.json"
       data-configuration='{"theme":"default","withDefaultFonts":true,"hideClientButton":true}'
     ></script>
-    <script src="${SCALAR_CDN_URL}" crossorigin="anonymous"></script>
+    <script src="${SCALAR_CDN_URL}" integrity="${SCALAR_CDN_SRI}" crossorigin="anonymous"></script>
   </body>
 </html>
 `;

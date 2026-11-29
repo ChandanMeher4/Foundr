@@ -8,9 +8,14 @@ const emailField = z
   .email("Must be a valid email address")
   .max(254, "Email must be at most 254 characters");
 
-const passwordField = z
+const registerPasswordField = z
   .string()
   .min(8, "Password must be at least 8 characters")
+  .max(128, "Password must be at most 128 characters");
+
+const loginPasswordField = z
+  .string()
+  .min(1, "Password is required")
   .max(128, "Password must be at most 128 characters");
 
 export const RegisterBodySchema = z.object({
@@ -20,7 +25,7 @@ export const RegisterBodySchema = z.object({
     .min(1, "Name is required")
     .max(100, "Name must be at most 100 characters"),
   email: emailField,
-  password: passwordField,
+  password: registerPasswordField,
   role: z.enum(PUBLIC_SIGNUP_ROLES).default("Investor"),
   city: z
     .string()
@@ -44,7 +49,7 @@ export const RegisterResponseSchema = z.object({
 
 export const LoginBodySchema = z.object({
   email: emailField,
-  password: passwordField,
+  password: loginPasswordField,
 });
 
 export const LoginResponseSchema = z.object({

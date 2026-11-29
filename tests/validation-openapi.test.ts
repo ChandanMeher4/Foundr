@@ -76,7 +76,7 @@ import { POST as paymentsVerifyPost } from "../src/app/api/payments/verify/route
 import { POST as webhooksPost } from "../src/app/api/webhooks/razorpay/route";
 import { POST as aiAnalyzePost } from "../src/app/api/ai/analyze/route";
 import { GET as openApiGet } from "../src/app/api/openapi.json/route";
-import { GET as docsGet, SCALAR_CDN_VERSION } from "../src/app/api/docs/route";
+import { GET as docsGet, SCALAR_CDN_SRI, SCALAR_CDN_VERSION } from "../src/app/api/docs/route";
 
 function runWithToken<T>(token: string | undefined, fn: () => Promise<T>): Promise<T> {
   return cookieAls.run({ token }, fn);
@@ -297,12 +297,37 @@ describe("Zod API Validation & OpenAPI 3.1 Specification", () => {
     expect(validation.specification).toBe("OpenAPI");
     expect((doc.info as { title: string }).title).toBe("Foundr API");
 
+    const paths = doc.paths as Record<
+      string,
+      Record<
+        string,
+        {
+          requestBody?: {
+            content?: Record<string, { schema?: { properties?: Record<string, Record<string, unknown>> } }>;
+          };
+        }
+      >
+    >;
+    const loginPwSchema =
+      paths["/api/auth/login"]?.post?.requestBody?.content?.["application/json"]?.schema
+        ?.properties?.password;
+    expect(loginPwSchema?.minLength).toBe(1);
+    expect(loginPwSchema?.maxLength).toBe(128);
+    const registerPwSchema =
+      paths["/api/auth/register"]?.post?.requestBody?.content?.["application/json"]?.schema
+        ?.properties?.password;
+    expect(registerPwSchema?.minLength).toBe(8);
+    expect(registerPwSchema?.maxLength).toBe(128);
+
     const docsRes = await docsGet();
     expect(docsRes.status).toBe(200);
     expect(docsRes.headers.get("Content-Type")).toContain("text/html");
+    expect(docsRes.headers.get("Set-Cookie")).toBeNull();
     const html = await docsRes.text();
     expect(html).toContain('data-url="/api/openapi.json"');
     expect(html).toContain(SCALAR_CDN_VERSION);
+    expect(html).toContain(`integrity="${SCALAR_CDN_SRI}"`);
+    expect(html).toContain('crossorigin="anonymous"');
   });
 
   it("3. accepts valid domain payloads and rejects malformed/out-of-bounds inputs across every domain schema", () => {
@@ -330,6 +355,26 @@ describe("Zod API Validation & OpenAPI 3.1 Specification", () => {
         email: "bad-email",
         password: "short",
         role: "Admin",
+      }).success,
+    ).toBe(false);
+    expect(
+      RegisterBodySchema.safeParse({
+        name: "Bad",
+        email: "user@example.com",
+        password: "1234567",
+        role: "Investor",
+      }).success,
+    ).toBe(false);
+    expect(
+      LoginBodySchema.safeParse({
+        email: "user@example.com",
+        password: "abc",
+      }).success,
+    ).toBe(true);
+    expect(
+      LoginBodySchema.safeParse({
+        email: "user@example.com",
+        password: "",
       }).success,
     ).toBe(false);
     expect(
@@ -715,5 +760,116 @@ describe("Zod API Validation & OpenAPI 3.1 Specification", () => {
     const chkJson = (await chkRes.json()) as { reservationId: string };
     createdReservationIds.push(chkJson.reservationId);
     expect(CheckoutResponseSchema.safeParse(chkJson).success).toBe(true);
+  });
+
+  it("6. enforces login non-empty (<=128) contract with generic 401 on short wrong passwords while keeping 8-char register minimum", async () => {
+    const legacyEmail = `legacy-short-${crypto.randomBytes(4).toString("hex")}@foundr.local`;
+    const legacyShortPw = "short5"; // 6 chars (< 8)
+    const legacyHash = await bcrypt.hash(legacyShortPw, 10);
+    const legacyUser = await User.create({
+      name: "Legacy Short Password User",
+      email: legacyEmail,
+      password: legacyHash,
+      role: "Investor",
+      city: "Bengaluru",
+    });
+    createdUserIds.push(legacyUser._id.toString());
+
+    // 1. 3-character wrong password on /api/auth/login -> 401 "Invalid credentials" (never 400)
+    const shortWrongRes = await loginPost(
+      new Request("http://localhost/api/auth/login", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-forwarded-for": "198.51.100.11",
+        },
+        body: JSON.stringify({ email: legacyEmail, password: "abc" }),
+      }),
+    );
+    expect(shortWrongRes.status).toBe(401);
+    expect(await shortWrongRes.json()).toEqual({ error: "Invalid credentials" });
+
+    // 2. Existing account with stored password shorter than 8 characters can still log in -> 200
+    const shortValidRes = await loginPost(
+      new Request("http://localhost/api/auth/login", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-forwarded-for": "198.51.100.12",
+        },
+        body: JSON.stringify({ email: legacyEmail, password: legacyShortPw }),
+      }),
+    );
+    expect(shortValidRes.status).toBe(200);
+    const shortValidJson = await shortValidRes.json();
+    expect(LoginResponseSchema.safeParse(shortValidJson).success).toBe(true);
+
+    // 3. Empty or missing password on /api/auth/login -> 400 standard error contract
+    const emptyPwRes = await loginPost(
+      new Request("http://localhost/api/auth/login", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-forwarded-for": "198.51.100.13",
+        },
+        body: JSON.stringify({ email: legacyEmail, password: "" }),
+      }),
+    );
+    expect(emptyPwRes.status).toBe(400);
+    const emptyPwJson = await emptyPwRes.json();
+    expect(ErrorResponseSchema.safeParse(emptyPwJson).success).toBe(true);
+    expect(Array.isArray(emptyPwJson.details) && emptyPwJson.details.length > 0).toBe(true);
+
+    const missingPwRes = await loginPost(
+      new Request("http://localhost/api/auth/login", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-forwarded-for": "198.51.100.16",
+        },
+        body: JSON.stringify({ email: legacyEmail }),
+      }),
+    );
+    expect(missingPwRes.status).toBe(400);
+    const missingPwJson = await missingPwRes.json();
+    expect(ErrorResponseSchema.safeParse(missingPwJson).success).toBe(true);
+    expect(Array.isArray(missingPwJson.details) && missingPwJson.details.length > 0).toBe(true);
+
+    // 4. 129-character password on /api/auth/login -> 400 standard error contract
+    const tooLongPwRes = await loginPost(
+      new Request("http://localhost/api/auth/login", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-forwarded-for": "198.51.100.14",
+        },
+        body: JSON.stringify({ email: legacyEmail, password: "x".repeat(129) }),
+      }),
+    );
+    expect(tooLongPwRes.status).toBe(400);
+    const tooLongPwJson = await tooLongPwRes.json();
+    expect(ErrorResponseSchema.safeParse(tooLongPwJson).success).toBe(true);
+    expect(Array.isArray(tooLongPwJson.details) && tooLongPwJson.details.length > 0).toBe(true);
+
+    // 5. Register with a 7-character password -> 400 standard error contract
+    const shortRegRes = await registerPost(
+      new Request("http://localhost/api/auth/register", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-forwarded-for": "198.51.100.15",
+        },
+        body: JSON.stringify({
+          name: "Short Register",
+          email: `short-reg-${crypto.randomBytes(4).toString("hex")}@foundr.local`,
+          password: "1234567",
+          role: "Investor",
+        }),
+      }),
+    );
+    expect(shortRegRes.status).toBe(400);
+    const shortRegJson = await shortRegRes.json();
+    expect(ErrorResponseSchema.safeParse(shortRegJson).success).toBe(true);
+    expect(Array.isArray(shortRegJson.details) && shortRegJson.details.length > 0).toBe(true);
   });
 });
